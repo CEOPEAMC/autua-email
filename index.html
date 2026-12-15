@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>AUTUA: consulte seu e-mail</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font:17px/1.45 "Open Sans",Roboto,system-ui,sans-serif;color:#1c2733;background:#fff}
+header{background:#0a4b94;color:#fff;padding:24px 20px}
+h1{font-size:25px;line-height:1.2}header p{margin-top:6px}
+main{max-width:520px;margin:0 auto;padding:22px 20px 40px}
+label{display:block;font-weight:700;margin:0 0 6px}
+input{width:100%;font:inherit;padding:13px;border:1px solid #8a9bad;border-radius:8px;margin-bottom:18px;background:#fff;color:inherit}
+button{width:100%;font:inherit;font-weight:700;padding:14px;border-radius:8px;border:2px solid #0a66c8;background:#0a66c8;color:#fff;cursor:pointer;margin-bottom:12px}
+button.b{background:#fff;color:#0a4b94}button:disabled{opacity:.55}
+button:focus-visible,input:focus-visible{outline:3px solid #f0a020;outline-offset:2px}
+.cad{border-top:1px solid #cfdbe8;padding:20px 0}
+.mail{font-size:18px;font-weight:700;overflow-wrap:anywhere;margin:4px 0 18px}
+.erro{background:#fdeaea;color:#8c1c1c;padding:12px 14px;border-radius:8px;margin-bottom:18px}
+.aviso a{display:block;text-align:center;font-weight:700;color:#0a4b94;background:#fff;border:2px solid #0a66c8;border-radius:8px;padding:12px;margin-top:12px}
+.dica{font-size:15px;color:#4a5a6b;margin-top:10px}
+.aviso{background:#fff3df;padding:14px;border-radius:8px;margin-top:16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Consulte seu e-mail</h1><p>O código de ativação do AUTUA chega nele.</p></header>
+<main>
+  <div id="erro" class="erro" role="alert" hidden></div>
+  <form id="busca">
+    <label for="mat">Matrícula</label>
+    <input id="mat" autocomplete="off" maxlength="30" required>
+    <label for="cpf">4 primeiros números do CPF</label>
+    <input id="cpf" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" title="Digite 4 números" required>
+    <button id="btn">Consultar</button>
+  </form>
+  <div id="res" aria-live="polite"></div>
+  <button id="outra" class="b" type="button" hidden>Sair</button>
+</main>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbz_oz_E4VtxVhW5A5Fxa-3cinTwHDvhrBxhCblNyFR6VJ10zxotNtIyLkNnuUcrx6F_/exec';
+
+// Textos que você pode mudar:
+const PERDEU_ACESSO = 'Perdeu o acesso a este e-mail? Procure o gestor.';
+const SEM_EMAIL = 'Procure o seu gestor para cadastrar um e-mail.';
+
+const $ = id => document.getElementById(id);
+let mat = '', cpf = '';
+function erro(e) { $('erro').textContent = e ? String(e.message || e).replace(/^(Error: )+/, '') : ''; $('erro').hidden = !e; if (e) $('erro').scrollIntoView({block:'center'}); }
+// Sem cookies: não depende de qual conta Google está aberta no aparelho.
+async function pedir(corpo) {
+  const r = await fetch(API, { method: 'POST', credentials: 'omit', body: JSON.stringify(corpo) });
+  if (!r.ok) throw new Error('falha');
+  return r.json();
+}
+async function buscar(matricula, cpf4) {
+  let r;
+  try { r = await pedir({ matricula, cpf4 }); }
+  catch (e) {
+    await new Promise(f => setTimeout(f, 1200));
+    try { r = await pedir({ matricula, cpf4 }); }
+    catch (e2) { throw new Error('Não foi possível consultar agora. Verifique a internet e tente de novo.'); }
+  }
+  if (r.erro) throw new Error(r.erro);
+  return r.lista;
+}
+function el(tag, txt, cls) { const x = document.createElement(tag); if (txt) x.textContent = txt; if (cls) x.className = cls; return x; }
+
+$('busca').addEventListener('submit', ev => {
+  ev.preventDefault(); erro('');
+  mat = $('mat').value; cpf = $('cpf').value;
+  $('btn').disabled = true; $('btn').textContent = 'Consultando…';
+  buscar(mat, cpf)
+    .then(lista => { $('busca').hidden = true; lista.forEach(cartao); $('outra').hidden = false; })
+    .catch(erro)
+    .finally(() => { $('btn').disabled = false; $('btn').textContent = 'Consultar'; });
+});
+
+$('outra').onclick = () => { $('res').replaceChildren(); $('outra').hidden = true; $('busca').reset(); $('busca').hidden = false; $('mat').focus(); };
+
+function cartao(c) {
+  const d = el('div', '', 'cad');
+  d.append(el('p', c.nome + ', ' + c.unidade));
+  if (c.email) {
+    d.append(el('p', 'E-mail cadastrado:'), el('p', c.email, 'mail'),
+      el('p', 'O código de ativação será enviado para este e-mail. Entre nele antes de instalar o AUTUA.'));
+    if (c.suporte) {
+      const a = el('div', '', 'aviso'), z = el('a', 'Chamar no WhatsApp');
+      z.href = c.suporte.link; z.target = '_blank'; z.rel = 'noopener';
+      a.append(el('b', 'Não consegue entrar nesse e-mail?'),
+        el('p', 'Peça a reativação do acesso à ' + c.suporte.nome + '.'), z);
+      d.append(a);
+    } else {
+      d.append(el('p', PERDEU_ACESSO, 'dica'));
+    }
+  } else {
+    d.append(el('p', 'Sem e-mail cadastrado', 'mail'), el('p', SEM_EMAIL));
+  }
+  $('res').append(d);
+}
+</script>
+</body>
+</html>
